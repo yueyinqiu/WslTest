@@ -1,26 +1,23 @@
-name: wsl-article-test
+name: wsl-article-capture
 
-# 《Nix安装教程(2026)》第01篇实测台。两个 job 各验一条文章路径：
-#   main-path     : systemd 启用 -> --daemon 多用户安装主路径应成功 + 拆分配置信任放行 + 试吃计时（页脚素材）
-#   fallback-path : 无 systemd -> --daemon 应报错（校准「报错了」文案）+ 文章兜底 --no-daemon 应成功
-# setup 委托 Vampire/setup-wsl@v7：装 Ubuntu-24.04、写 /etc/wsl.conf（仅 main）、自动创建 tester 用户
-#
-# 已知坑兜底：actions/runner-images#14938（windows-latest 上 WSL2 provisioning 约1-2%概率冻结、step超时不触发）-> job级 timeout-minutes；冻结时直接 Re-run
-# 网络备注：runner 在美国机房——本台验证功能正确性；大陆网络速度数据不作数（速度实测另行安排）
+# 第01篇字面重放台：单 job，在 WSL(Ubuntu-24.04) 里跑一遍 scripts/article-01-inside-wsl.sh，全部输出进 job 日志。
+# 无诊断、无 A/B、无断言（2026-12-28 按用户指示简化）；日志有异常再人工看。
+# 已知坑兜底：actions/runner-images#14938（windows-latest WSL provisioning 约1-2%概率冻结）-> job级 timeout。
+# 网络备注：runner 在美国机房——输出只证功能正确性；大陆速度数据不作数。
 
 on: workflow_dispatch
 
 jobs:
-  main-path:
-    name: 主路径(--daemon+systemd启用)
+  capture:
+    name: 第01篇序列字面重放(--daemon主路径)
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      # Ubuntu-24.04+ 自带默认 wsl.conf，此 input 会整体覆盖——测试场景无碍（文章读者是手工追加，生效语义等价）
-      - name: 装Ubuntu-24.04+wsl.conf写入systemd+自动创建tester
-        uses: Vampire/setup-wsl@v7   # v7=成文时README当前大版本；wsl-shell-user 不存在时 action 自动创建
+      # --daemon 需要 systemd；当前 Ubuntu 经 wsl --install 默认已启用（微软文档+实测PID1=systemd），显式写入防镜像漂移
+      - name: 装Ubuntu-24.04+确保systemd+自动创建tester
+        uses: Vampire/setup-wsl@v7
         with:
           distribution: Ubuntu-24.04
           wsl-conf: |
@@ -28,32 +25,11 @@ jobs:
             systemd=true
           wsl-shell-user: tester
 
-      # 安装器(--daemon)内部经 sudo 自提权（NIX_BECOME 机制），故 tester 需免密 sudo；同时记录 PID1 应=systemd
+      # 安装器内部经 sudo 自提权(NIX_BECOME)，apt/tee 也要 sudo -> tester 免密；顺带记录 PID1 作 systemd 生效证据
       - name: 授tester免密sudo+验证systemd生效
-        run: wsl bash -c "echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester && chmod 0440 /etc/sudoers.d/tester && echo SUDOERS_OK && ps -p 1 -o comm="
-
-      # 调用端用 Git Bash + tr -d \r + stdin：绕开 pwsh 管道与 autocrlf 两个 CRLF 来源；#14938 冻结仍由 job timeout 兜底
-      - name: 跑文章实测(main模式，以tester身份)
-        shell: bash
-        run: tr -d '\r' < scripts/article-01-inside-wsl.sh | wsl -u tester bash -s -- main
-
-  fallback-path:
-    name: 兜底路径(无systemd->--daemon应失败->--no-daemon)
-    runs-on: windows-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-
-      # 不动 wsl.conf，保持 WSL 默认无 systemd 状态；PID1 应≠systemd（脚本 S0 留证，两 job 形成 A/B 对照）
-      - name: 装Ubuntu-24.04(不配systemd)+自动创建tester
-        uses: Vampire/setup-wsl@v7
-        with:
-          distribution: Ubuntu-24.04
-          wsl-shell-user: tester
-
-      - name: 授tester免密sudo+记录PID1
         run: wsl bash -c "echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester && chmod 0440 /etc/sudoers.d/tester && ps -p 1 -o comm="
 
-      - name: 跑文章实测(fallback模式，以tester身份)
+      # Git Bash + tr 防 CRLF（.gitattributes 已锁 LF，tr 双保险）；pwsh 不进数据通路
+      - name: 跑重放(以tester身份)
         shell: bash
-        run: tr -d '\r' < scripts/article-01-inside-wsl.sh | wsl -u tester bash -s -- fallback
+        run: tr -d '\r' < scripts/article-01-inside-wsl.sh | wsl -u tester bash -s
