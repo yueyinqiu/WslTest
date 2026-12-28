@@ -1,0 +1,5 @@
+# 保证脚本/YAML 在任何平台的 checkout 上都是 LF 行尾。
+# Windows runner 的 Git for Windows 默认 autocrlf=true，会把 .sh checkout 成 CRLF，
+# bash -s 逐行解析时每个 \r 都会炸（$'\r': command not found / do\r 语法错误）。
+*.sh text eol=lf
+*.yml text eol=lf

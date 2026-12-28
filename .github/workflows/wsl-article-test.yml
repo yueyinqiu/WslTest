@@ -32,9 +32,10 @@ jobs:
       - name: 授tester免密sudo+验证systemd生效
         run: wsl bash -c "echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester && chmod 0440 /etc/sudoers.d/tester && echo SUDOERS_OK && ps -p 1 -o comm="
 
-      # Plan B（若 stdin 管道在 runner 上失效）：改用 action 生成的 wsl-bash wrapper shell 步骤，或落盘后经 /mnt/<盘>/… 引用
+      # 调用端用 Git Bash + tr -d \r + stdin：绕开 pwsh 管道与 autocrlf 两个 CRLF 来源；#14938 冻结仍由 job timeout 兜底
       - name: 跑文章实测(main模式，以tester身份)
-        run: Get-Content scripts/article-01-inside-wsl.sh -Raw | wsl -u tester bash -s -- main
+        shell: bash
+        run: tr -d '\r' < scripts/article-01-inside-wsl.sh | wsl -u tester bash -s -- main
 
   fallback-path:
     name: 兜底路径(无systemd->--daemon应失败->--no-daemon)
@@ -54,4 +55,5 @@ jobs:
         run: wsl bash -c "echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester && chmod 0440 /etc/sudoers.d/tester && ps -p 1 -o comm="
 
       - name: 跑文章实测(fallback模式，以tester身份)
-        run: Get-Content scripts/article-01-inside-wsl.sh -Raw | wsl -u tester bash -s -- fallback
+        shell: bash
+        run: tr -d '\r' < scripts/article-01-inside-wsl.sh | wsl -u tester bash -s -- fallback
