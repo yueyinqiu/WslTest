@@ -53,20 +53,23 @@ command -v nix >/dev/null || export PATH="$HOME/.nix-profile/bin:/nix/var/nix/pr
 nix --version && echo "RESULT_VERSION=OK" || echo "RESULT_VERSION=FAIL"
 
 echo "############ [S4] 国内加速三件套（与文章②逐字一致） ############"
-nix registry add nixpkgs "git+https://gh-proxy.org/https://github.com/NixOS/nixpkgs?ref=nixos-26.11&shallow=1" && echo "RESULT_REGISTRY_ADD=OK" || echo "RESULT_REGISTRY_ADD=FAIL"
-echo "--- nix registry list（前3行，输出样式观察点）---"; nix registry list 2>&1 | head -3
 
-sudo mkdir -p /etc/nix && sudo tee -a /etc/nix/nix.conf > /dev/null <<'EOF'
+sudo mkdir -p /etc/nix
+sudo tee -a /etc/nix/nix.conf > /dev/null <<'EOF'
 trusted-substituters = https://mirror.nju.edu.cn/nix-channels/store https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store https://mirrors.cernet.edu.cn/nix-channels/store https://mirrors.ustc.edu.cn/nix-channels/store
 EOF
 
-mkdir -p ~/.config/nix && cat >> ~/.config/nix/nix.conf <<'EOF'
+mkdir -p ~/.config/nix
+cat >> ~/.config/nix/nix.conf <<'EOF'
 substituters = https://mirror.nju.edu.cn/nix-channels/store https://mirrors.tuna.tsinghua.edu.cn/nix-channels/store https://mirrors.cernet.edu.cn/nix-channels/store https://mirrors.ustc.edu.cn/nix-channels/store
 experimental-features = nix-command flakes
 EOF
 
 echo "--- /etc/nix/nix.conf（系统白名单）---"; sudo cat /etc/nix/nix.conf 2>/dev/null | head -5
 echo "--- ~/.config/nix/nix.conf（个人配置）---"; head -5 ~/.config/nix/nix.conf
+
+nix registry add nixpkgs "git+https://gh-proxy.org/https://github.com/NixOS/nixpkgs?ref=nixos-26.11&shallow=1" && echo "RESULT_REGISTRY_ADD=OK" || echo "RESULT_REGISTRY_ADD=FAIL"
+echo "--- nix registry list（前3行，输出样式观察点）---"; nix registry list 2>&1 | head -3
 
 echo "############ [S5] 试吃三条（计时 = 页脚数据素材） ############"
 echo "--- nix run nixpkgs#hello（首拉计时）---"
