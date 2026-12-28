@@ -1,21 +1,24 @@
 name: wsl-article-capture
 
-# 第01篇字面重放台：单 job，在 WSL(Ubuntu-24.04) 里跑一遍 scripts/article-01-inside-wsl.sh，全部输出进 job 日志。
-# 无诊断、无 A/B、无断言（2026-12-28 按用户指示简化）；日志有异常再人工看。
-# 已知坑兜底：actions/runner-images#14938（windows-latest WSL provisioning 约1-2%概率冻结）-> job级 timeout。
+# 第01篇字面重放台：脚本 scripts/article-01-inside-wsl.sh 与文章正文逐字一致，workflow 不改它一个字，
+# 只按文章语义切两个 wsl 会话执行：
+#   会话1（普通 shell）：apt + 安装（--daemon）——安装器自身 Reminders：当前会话 nix 不上 PATH，须重开终端
+#   会话2（登录 shell bash -l）：nix --version + 配置 + registry + 试吃——等价于「重开终端」，自动 source profile
+# 切分点 = '^nix --version' 行（脚本内唯一），运行时 grep 定位，脚本改动也不失效。
+# 已知坑兜底：actions/runner-images#14938（WSL provisioning 约1-2%概率冻结）-> job级 timeout。
 # 网络备注：runner 在美国机房——输出只证功能正确性；大陆速度数据不作数。
 
 on: workflow_dispatch
 
 jobs:
   capture:
-    name: 第01篇序列字面重放(--daemon主路径)
+    name: 第01篇序列字面重放(两会话=重开终端模拟)
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      # --daemon 需要 systemd；当前 Ubuntu 经 wsl --install 默认已启用（微软文档+实测PID1=systemd），显式写入防镜像漂移
+      # --daemon 需要 systemd；当前 Ubuntu 经 wsl --install 默认已启用（微软文档+实测），显式写入防镜像漂移
       - name: 装Ubuntu-24.04+确保systemd+自动创建tester
         uses: Vampire/setup-wsl@v7
         with:
@@ -25,11 +28,20 @@ jobs:
             systemd=true
           wsl-shell-user: tester
 
-      # 安装器内部经 sudo 自提权(NIX_BECOME)，apt/tee 也要 sudo -> tester 免密；顺带记录 PID1 作 systemd 生效证据
+      # 安装器内部经 sudo 自提权(NIX_BECOME)，apt/tee 也要 sudo -> tester 免密；顺带记录 PID1
       - name: 授tester免密sudo+验证systemd生效
         run: wsl bash -c "echo 'tester ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/tester && chmod 0440 /etc/sudoers.d/tester && ps -p 1 -o comm="
 
       # Git Bash + tr 防 CRLF（.gitattributes 已锁 LF，tr 双保险）；pwsh 不进数据通路
-      - name: 跑重放(以tester身份)
+      - name: 会话1=安装段(普通shell)
         shell: bash
-        run: tr -d '\r' < scripts/article-01-inside-wsl.sh | wsl -u tester bash -s
+        run: |
+          S=$(grep -n '^nix --version' scripts/article-01-inside-wsl.sh | cut -d: -f1)
+          test -n "$S" || { echo "split marker not found"; exit 1; }
+          head -n $((S-1)) scripts/article-01-inside-wsl.sh | tr -d '\r' | wsl -u tester bash -s
+
+      - name: 会话2=验证+配置+试吃(登录shell，等价重开终端)
+        shell: bash
+        run: |
+          S=$(grep -n '^nix --version' scripts/article-01-inside-wsl.sh | cut -d: -f1)
+          tail -n +$S scripts/article-01-inside-wsl.sh | tr -d '\r' | wsl -u tester bash -l -s
